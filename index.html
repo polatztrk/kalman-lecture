@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalman filtering: from an RL circuit to drives and SMPS</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/deck.css">
+</head>
+<body>
+<main class="stage" id="stage" aria-live="polite">
+
+<!-- ================================================================ 1 -->
+<section class="slide s-title" data-anim="title" data-title="Title" data-part="Part I: the idea">
+  <canvas class="bg-trace" style="width:1920px;height:400px" aria-hidden="true"></canvas>
+  <h1>Kalman filtering</h1>
+  <p class="subtitle">How an imperfect model and an imperfect sensor agree on what is really happening, and why that lets drives and converters run on fewer sensors.</p>
+  <p class="byline">Polat<br>Middle East Technical University, Electrical and Electronics Engineering</p>
+  <div class="trace-key"><span><i class="key dot meas"></i>noisy samples</span><span><i class="key est"></i>Kalman estimate</span></div>
+  <aside class="notes">
+    <p>Open with the question the whole lecture answers: you have a model and a sensor, both wrong. How much should you believe each one, at every sample?</p>
+    <p>The trace behind the title is a real scalar Kalman filter running on noisy samples.</p>
+  </aside>
+</section>
+
+<!-- ================================================================ 2 -->
+<section class="slide" data-title="Roadmap">
+  <h2>One idea, three settings</h2>
+  <ol class="roadmap">
+    <li class="now"><span class="num">I</span><div><h3>The idea, on an RL circuit</h3><p>Two imperfect sources of truth, combined by how much we trust each. Then: estimating a voltage that nobody measures.</p></div></li>
+    <li class="later"><span class="num">II</span><div><h3>Electrical drives</h3><p>The unknown voltage becomes the back-EMF: speed and rotor position without an encoder.</p></div></li>
+    <li class="later"><span class="num">III</span><div><h3>Switched-mode power supplies</h3><p>Inductor current and load estimation in converters: fewer sensors, faster loops.</p></div></li>
+  </ol>
+  <aside class="notes">
+    <p>Part I builds the intuition on one circuit everybody knows. Parts II and III reuse the same five equations with new models.</p>
+  </aside>
+</section>
+
+<!-- ================================================================ 3 -->
+<section class="slide" data-anim="circuit" data-title="The plant">
+  <h2>Start with the simplest circuit that has memory</h2>
+  <div class="cols c-plant">
+    <div class="circuit" data-e="0"></div>
+    <div class="side">
+      <canvas style="width:900px;height:430px"></canvas>
+      <div class="eq">\[ L\,\frac{di}{dt} = u - r\,i \]</div>
+      <div data-step="1">
+        <div class="eq">\[ i_{k+1} = a\,i_k + b\,u_k,\qquad a = e^{-rT_s/L},\quad b = \frac{1-a}{r} \]</div>
+        <p class="cap">Exact discretisation with a zero-order hold. Here \(r = 2\,\Omega\), \(L = 20\) mH, \(\tau = 10\) ms, \(T_s = 1\) ms. Resistance is written \(r\) because \(R\) will mean sensor noise.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>u, r, L, and a current sensor feeding an ADC: the DSP only ever sees y<sub>k</sub>.</li>
+      <li>Step: the discrete model is what the controller actually runs.</li>
+      <li>Flag the notation: lowercase r for resistance (as in Krause), capital R for the measurement-noise variance.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 4 -->
+<section class="slide" data-anim="sensor" data-title="Sensor noise">
+  <h2>The sensor is unbiased, but every single sample is wrong</h2>
+  <div class="cols c-sensor">
+    <div>
+      <div class="legend">
+        <span><i class="key dot meas"></i>samples \(y_k\) the DSP receives</span>
+        <span data-step="1"><i class="key dash"></i>true current, never visible to the DSP</span>
+      </div>
+      <canvas class="scope" style="width:1130px;height:600px"></canvas>
+    </div>
+    <div class="side">
+      <div class="ctls"><div class="ctl" data-ctl="sigv" data-label="sensor noise \(\sigma_v\)" data-min="0.05" data-max="0.6" data-value="0.25" data-unit="A"></div></div>
+      <div data-step="2">
+        <canvas class="hist" style="width:520px;height:330px"></canvas>
+        <div class="eq">\[ y_k = i_k + v_k,\qquad v_k \sim \mathcal N(0,\,R) \]</div>
+        <p class="cap">Hall offset, quantisation and switching interference end up in \(v_k\). Its variance \(R\) is something you can measure.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Step 0: this is all the DSP gets. Ask: what is the current right now?</li>
+      <li>Step 1: reveal the truth. The noise is centred on it: unbiased, but no single sample is right.</li>
+      <li>Step 2: the error histogram is Gaussian; its variance is R. Drag the slider: R belongs to the sensor, not to the circuit.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 5 -->
+<section class="slide" data-anim="model" data-title="Model uncertainty">
+  <h2>The model is smooth, but it slowly drifts away from reality</h2>
+  <div class="cols c-model">
+    <div>
+      <div class="legend">
+        <span><i class="key model" style="height:6px"></i>nominal model</span>
+        <span data-step="1"><i class="key model" style="opacity:.45"></i>every plausible model</span>
+      </div>
+      <canvas style="width:1150px;height:720px"></canvas>
+    </div>
+    <div class="side">
+      <p data-step="1">The parameters are never exact:</p>
+      <ul data-step="1">
+        <li>\(r\) ±7 % with copper temperature</li>
+        <li>\(L\) ±10 % with saturation</li>
+        <li>\(u\) ±0.3 V from dead time and DC-link ripple</li>
+      </ul>
+      <div data-step="2">
+        <div class="eq">\[ i_{k+1} = a\,i_k + b\,u_k + w_k \]</div>
+        <div class="eq">\[ w_k \sim \mathcal N(0,\,Q),\qquad P_{k+1} = a^2 P_k + Q \]</div>
+        <p class="cap">All model error is lumped into one random term. \(Q\) says how much we distrust the model per sample; \(P\) is the variance it builds up.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Step 0: a model gives one confident answer.</li>
+      <li>Step 1: but r, L and u are uncertain. Here are 70 equally plausible models.</li>
+      <li>Step 2: the spread starts at zero (we know i = 0 at the step) and grows. Run open-loop, the model's uncertainty only grows. The P recursion is the same story in one line.</li>
+      <li>Be honest that lumping parameter error into white noise w is a modelling simplification.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 6 -->
+<section class="slide" data-anim="fuse" data-title="Fusing two Gaussians">
+  <h2>Two opinions about one number: weight each by its certainty</h2>
+  <div class="cols c-fuse">
+    <div>
+      <div class="legend">
+        <span><i class="key model"></i>model says <output class="o-m"></output></span>
+        <span data-step="1"><i class="key meas"></i>sensor says <output class="o-y"></output></span>
+        <span data-step="2"><i class="key est"></i>combined <output class="o-x"></output></span>
+      </div>
+      <canvas style="width:1160px;height:560px"></canvas>
+      <div class="ctls" style="margin-top:18px">
+        <div class="ctl" data-ctl="sm" data-label="model \(\sigma\)" data-min="0.05" data-max="0.8" data-value="0.35" data-unit="A"></div>
+        <div class="ctl" data-ctl="sr" data-label="sensor \(\sigma_v\)" data-min="0.05" data-max="0.8" data-value="0.2" data-unit="A"></div>
+        <div class="ctl" data-ctl="y" data-label="sensor reading \(y\)" data-min="3.8" data-max="6.4" data-value="5.4" data-unit="A"></div>
+      </div>
+    </div>
+    <div class="side" data-step="2">
+      <div class="eq">\[ \hat x = \hat x^- + K\,(y - \hat x^-) \]</div>
+      <div class="eq">\[ K = \frac{P^-}{P^- + R} \in [0,\,1] \]</div>
+      <div class="eq">\[ P = (1-K)\,P^- \]</div>
+      <div class="eq">\[ \frac{1}{P} = \frac{1}{P^-} + \frac{1}{R} \]</div>
+      <p class="cap">The combined estimate is more certain than either input. Certainties, the inverses of variances, simply add.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Step 0: the model's belief about the current at this instant, a Gaussian.</li>
+      <li>Step 1: the sensor's opinion, another Gaussian.</li>
+      <li>Step 2: multiply them: the product is narrower than both. K is a trust dial between the two.</li>
+      <li>Step 3: automatic sweep. A bad sensor pushes K to 0, a bad model pushes K to 1. Touch any slider to take over.</li>
+      <li>1/P = 1/P⁻ + 1/R: information adds. This is why fusion always helps.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 7 -->
+<section class="slide" data-anim="recursion" data-title="Predict and update">
+  <h2>Predict widens the belief, update narrows it</h2>
+  <canvas style="width:1712px;height:620px"></canvas>
+  <div class="cols" style="grid-template-columns: 1fr auto; gap: 40px; margin-top: 20px;">
+    <div class="legend" style="margin:0">
+      <span><i class="key model"></i>prediction</span>
+      <span><i class="key dot meas"></i>measurement</span>
+      <span><i class="key est"></i>estimate</span>
+      <span data-step="1"><i class="key dash"></i>truth</span>
+    </div>
+    <div class="ctls">
+      <div class="ctl" data-ctl="sq" data-label="model error \(\sqrt{Q}\)" data-min="0.05" data-max="0.6" data-value="0.25" data-unit="A"></div>
+      <div class="ctl" data-ctl="sv" data-label="sensor noise \(\sqrt{R}\)" data-min="0.05" data-max="0.8" data-value="0.35" data-unit="A"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Slow motion of one filter: predict (amber widens by Q), measure, update (blue narrows).</li>
+      <li>The first estimate starts far off with a wide belief, so the first updates trust the sensor heavily.</li>
+      <li>Step 1: the lower panel. σ settles to a fixed zig-zag that does not depend on the measurements at all. That is why many drive implementations use a precomputed, steady-state gain.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 8 -->
+<section class="slide" data-anim="live1" data-title="Scalar filter on the RL circuit">
+  <h2>On the RL circuit, the filter beats both of its inputs</h2>
+  <div class="cols c-live">
+    <div>
+      <div class="legend">
+        <span><i class="key dash"></i>truth</span>
+        <span><i class="key dot meas"></i>sensor</span>
+        <span data-step="1"><i class="key model"></i>model alone</span>
+        <span data-step="2"><i class="key est"></i>Kalman</span>
+        <span data-step="2"><i class="key band est"></i>±2σ</span>
+      </div>
+      <canvas style="width:1220px;height:680px"></canvas>
+    </div>
+    <div class="side">
+      <h3>RMS error</h3>
+      <div class="meters">
+        <div class="meter" data-k="y"><span>sensor</span><span class="m-bar"><i></i></span><span class="m-val"></span></div>
+        <div class="meter" data-k="m" data-step="1"><span>model</span><span class="m-bar"><i></i></span><span class="m-val"></span></div>
+        <div class="meter" data-k="x" data-step="2"><span>Kalman</span><span class="m-bar"><i></i></span><span class="m-val"></span></div>
+      </div>
+      <div class="ctls vertical">
+        <div class="ctl" data-ctl="sv" data-label="sensor noise \(\sqrt{R}\)" data-min="0.05" data-max="0.6" data-value="0.3" data-unit="A"></div>
+        <div class="ctl" data-ctl="sq" data-label="model error \(\sqrt{Q}\)" data-min="0.005" data-max="1" data-value="0.1" data-unit="A" data-log data-dec="3"></div>
+      </div>
+      <p class="cap" data-step="1">The filter's model is wrong on purpose: it uses \(r = 2.2\,\Omega\) and \(L = 19\) mH, while the real circuit has \(2.0\,\Omega\) and \(20\) mH.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Step 1: the open-loop model is smooth but biased by the 10 % resistance error.</li>
+      <li>Step 2: the Kalman estimate is smooth and unbiased; its RMS error is well below both inputs.</li>
+      <li>Drag Q down: the filter believes the wrong model, becomes biased, and its ±2σ band stops containing the truth. Drag Q up: it follows the sensor noise.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 9 -->
+<section class="slide" data-anim="circuit" data-title="An unknown voltage">
+  <h2>Now part of the voltage is unknown. Can we still know it?</h2>
+  <div class="cols c-plant">
+    <div class="circuit" data-e="1"></div>
+    <div class="side">
+      <div class="eq">\[ L\,\frac{di}{dt} = u - r\,i - e \]</div>
+      <p>\(e\) could be a motor's back-EMF, the inverter's dead-time voltage error, or a sagging supply. We only measure \(i\).</p>
+      <div data-step="1">
+        <p>Make \(e\) part of the state, as a random walk:</p>
+        <div class="eq">\[ \underbrace{\begin{bmatrix} i \\ e \end{bmatrix}_{k+1}}_{x_{k+1}} = \underbrace{\begin{bmatrix} a & -b \\ 0 & 1 \end{bmatrix}}_{F} \begin{bmatrix} i \\ e \end{bmatrix}_{k} + \underbrace{\begin{bmatrix} b \\ 0 \end{bmatrix}}_{G} u_k + w_k \]</div>
+        <div class="eq">\[ y_k = \underbrace{\begin{bmatrix} 1 & 0 \end{bmatrix}}_{H} x_k + v_k \]</div>
+        <p class="cap">\(e_{k+1} = e_k + w_{e,k}\): we do not know how \(e\) changes, only roughly how fast.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Same circuit, one extra unknown source. This is the bridge to Part II: in a motor, e is the back-EMF.</li>
+      <li>Step 1: augment the state. The random-walk model for e is the standard trick for slowly varying unknowns.</li>
+      <li>Observability: [H; HF] = [1 0; a −b] has full rank because b ≠ 0, so e can be recovered from i.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 10 -->
+<section class="slide" data-anim="worlds" data-title="Possible worlds">
+  <h2>Keep only the worlds that agree with the sensor</h2>
+  <div class="cols c-ell">
+    <canvas class="main" style="width:1120px;height:770px"></canvas>
+    <div class="side">
+      <div class="legend col">
+        <span><i class="key dot model"></i>a possible world: one guess of \((i, e)\)</span>
+        <span><i class="key star"></i>the real circuit, unknown to the filter</span>
+        <span data-step="2"><i class="key meas"></i>the reading of the current sensor</span>
+        <span data-step="2"><i class="key dot est"></i>worlds that agree with the reading</span>
+        <span data-step="4"><i class="key est"></i>what the Kalman filter keeps: mean and ellipse</span>
+      </div>
+      <div class="stack story">
+        <p data-step="0" data-until="1">Each dot is one possible world. The current was just measured, so the dots are narrow in \(i\). The voltage \(e\) is a guess: anywhere from −8 to +10 V.</p>
+        <p data-step="1" data-until="2">Let one sample pass, using the circuit equation in every world. Where \(e\) is larger, less current flows, so the column tilts.</p>
+        <p data-step="2" data-until="3">The sensor reads the current. Worlds far from that reading become unlikely.</p>
+        <p data-step="3" data-until="4">Keep the worlds that agree. Their voltages are much less spread, although nothing measured \(e\).</p>
+        <p data-step="4" data-until="5">The Kalman filter never simulates the dots. For a linear model with Gaussian noise, a mean and an ellipse describe the cloud exactly, so that is all it carries.</p>
+        <p data-step="5">Repeat every sample: the cloud closes in on the real voltage.</p>
+      </div>
+      <div class="readout">Uncertainty in \(e\): <b class="o-sb"></b> <span data-step="3">→ <b class="o-sa"></b></span></div>
+      <canvas class="mini" style="width:540px;height:250px" data-step="5"></canvas>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Particle picture first, formulas later. Callback to the "every plausible model" slide: each dot is one plausible world.</li>
+      <li>Step 1: every dot moves by i⁺ = a·i + b(u − e). Big e ⇒ small next current: the upright column tilts. This is where correlation comes from.</li>
+      <li>Step 2: the sensor reading; dots near it light up.</li>
+      <li>Step 3: keep the agreeing dots. Look at the left edge: the spread of e drops from about 3 V to 1.4 V.</li>
+      <li>Step 4: the Kalman filter is the shortcut: it tracks only the mean and the covariance ellipse of this cloud. (This dot simulation is a particle filter; mention it for later.)</li>
+      <li>Step 5: cycles repeat; the uncertainty in e settles near 0.5 V.</li>
+      <li>Coarse Ts here (a = 0.8, b = 0.1) so the tilt is visible.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 11 -->
+<section class="slide" data-anim="joint" data-title="Old guess plus slope times surprise">
+  <h2>New guess = old guess + slope × surprise</h2>
+  <div class="cols c-joint">
+    <div><canvas class="interactive" style="width:1000px;height:770px; touch-action:none"></canvas></div>
+    <div class="side">
+      <div class="legend col">
+        <span><i class="key dot model"></i>the predicted worlds from the last slide</span>
+        <span data-step="1"><i class="key meas"></i>the current reading \(y\)</span>
+        <span data-step="1"><i class="key est"></i>what that reading says about \(e\)</span>
+      </div>
+      <div class="we" data-step="1">
+        <span class="we-l">new guess</span><span></span><span class="we-l">old guess</span><span></span><span class="we-l">slope</span><span></span><span class="we-l">surprise</span>
+        <b class="o-new"></b><span>=</span><span class="o-old"></span><span>+</span><span class="o-slope"></span><span>×</span><span class="o-surp"></span>
+        <span class="we-s" data-step="2">\(\mu_{x\mid y}\)</span><span class="we-s" data-step="2">\(=\)</span><span class="we-s" data-step="2">\(\mu_x\)</span><span class="we-s" data-step="2">\(+\)</span><span class="we-s" data-step="2">\(\dfrac{\Sigma_{xy}}{\Sigma_{yy}}\)</span><span class="we-s" data-step="2">\(\cdot\)</span><span class="we-s" data-step="2">\((y - \mu_y)\)</span>
+      </div>
+      <div class="readout" data-step="1">Uncertainty in \(e\): <b class="o-sx"></b> → <b class="o-sxy"></b></div>
+      <p class="cap" data-step="2">The slope is how \(e\) and the reading vary together, \(\Sigma_{xy}\), divided by how much the reading varies, \(\Sigma_{yy}\). What is left, \(\sigma_x\sqrt{1-\rho^2}\), has no \(y\) in it: how much you will learn is known before the reading arrives.</p>
+      <div class="ctls"><div class="ctl" data-ctl="rho" data-label="correlation \(\rho\)" data-min="-0.98" data-max="0.98" data-value="-0.88"></div></div>
+      <p class="cap" data-step="1">Drag across the plot to change the reading.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Same cloud as the previous slide (after one predict), now as one Gaussian.</li>
+      <li>Step 0: before the reading, the best guess is the centre of the cloud: e = 1 V, expected reading 3.3 A.</li>
+      <li>Step 1: the reading is 3.0 A: a surprise of −0.3 A. Follow the dashed path: across to the reading, then along the cloud. The slope is about −7.7 V/A, so e jumps to about 3.3 V.</li>
+      <li>Step 2: the same sentence in symbols. This is the μx + Σxy/Σyy (y − μy) formula.</li>
+      <li>Step 3: the reading sweeps; the blue curve keeps its width. Move ρ to 0: the reading says nothing about e; towards ±1: it pins e down.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 12 -->
+<section class="slide" data-title="The Kalman update is Gaussian conditioning">
+  <h2>That formula is exactly the Kalman update</h2>
+  <p class="bigword">new guess = old guess + gain × surprise</p>
+  <div class="xlate">
+    <div class="xr xh"><div>meaning</div><div>joint Gaussian, last slide</div><div>Kalman filter, with \(y = Hx + v\)</div></div>
+    <div class="xr" data-step="1"><div>old guess and its uncertainty</div><div>\(\mu_x,\ \Sigma_{xx}\)</div><div>\(\hat x^-,\ P^-\)</div></div>
+    <div class="xr" data-step="1"><div>reading we expect</div><div>\(\mu_y\)</div><div>\(H\hat x^-\)</div></div>
+    <div class="xr" data-step="1"><div>surprise, called the innovation</div><div>\(y - \mu_y\)</div><div>\(y - H\hat x^-\)</div></div>
+    <div class="xr" data-step="2"><div>how state and reading vary together</div><div>\(\Sigma_{xy}\)</div><div>\(P^-H^\top\)</div></div>
+    <div class="xr" data-step="2"><div>how much the reading varies</div><div>\(\Sigma_{yy}\)</div><div>\(HP^-H^\top + R\)</div></div>
+    <div class="xr" data-step="2"><div>gain: the slope of the cloud</div><div>\(\Sigma_{xy}\,\Sigma_{yy}^{-1}\)</div><div>\(K = P^-H^\top\big(HP^-H^\top + R\big)^{-1}\)</div></div>
+    <div class="xr" data-step="3"><div>new guess</div><div>\(\mu_x + \Sigma_{xy}\Sigma_{yy}^{-1}(y - \mu_y)\)</div><div>\(\hat x = \hat x^- + K\,(y - H\hat x^-)\)</div></div>
+    <div class="xr" data-step="3"><div>uncertainty left</div><div>\(\Sigma_{xx} - \Sigma_{xy}\Sigma_{yy}^{-1}\Sigma_{yx}\)</div><div>\(P = (I - KH)\,P^-\)</div></div>
+  </div>
+  <p class="punch" data-step="3">With one state and \(H = 1\): \(K = P^-/(P^- + R)\), the same trust dial as with the two Gaussians.</p>
+  <aside class="notes">
+    <ul>
+      <li>One sentence carries the whole update: new guess = old guess + gain × surprise.</li>
+      <li>Step 1: the guess and the expected reading. Name the surprise: the innovation.</li>
+      <li>Step 2: the slope. Σxy = E[(x − x̂⁻)(H(x − x̂⁻) + v)ᵀ] = P⁻Hᵀ because v is independent of the state; Σyy is the model's spread seen through the sensor plus the sensor noise.</li>
+      <li>Step 3: the Kalman update is Gaussian conditioning, nothing more. Scalar case closes the loop to the trust dial.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 13 -->
+<section class="slide" data-anim="live2" data-title="Estimating e live">
+  <h2>Live: estimating a voltage we never measure</h2>
+  <div class="cols c-live">
+    <div>
+      <div class="legend">
+        <span><i class="key dash"></i>truth</span>
+        <span><i class="key dot meas"></i>current samples</span>
+        <span data-step="1"><i class="key est"></i>Kalman estimate</span>
+        <span data-step="1"><i class="key band est"></i>±2σ</span>
+      </div>
+      <canvas style="width:1220px;height:720px"></canvas>
+    </div>
+    <div class="side">
+      <div class="ctls vertical">
+        <div class="ctl" data-ctl="qe" data-label="drift of \(e\) per sample, \(\sqrt{Q_e}\)" data-min="0.002" data-max="0.6" data-value="0.05" data-unit="V" data-log data-dec="3"></div>
+      </div>
+      <div class="readout">RMS error in \(e\): <b class="o-rms"></b></div>
+      <div class="stack">
+        <p data-step="0" data-until="1">The real \(e\) steps and wanders. The DSP only sees the magenta current samples.</p>
+        <p data-step="1" data-until="2">The two-state filter recovers \(e\), with an honest ±2σ band.</p>
+        <p data-step="2" data-until="3">Small \(Q_e\): smooth, but slow to follow a step.</p>
+        <p data-step="3">Large \(Q_e\): fast, but the sensor noise leaks into \(e\).</p>
+      </div>
+      <p class="cap">This is a disturbance observer. With \(e\) as a motor's back-EMF, it is the core of sensorless control.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Two states, one sensor. The bottom panel is a voltage nobody measures.</li>
+      <li>Steps 2 and 3 move Q<sub>e</sub> automatically: the classic trade-off between noise and tracking speed. Grab the slider at any time.</li>
+      <li>Bridge: replace e with ω·ψ and you are in Part II.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 14 -->
+<section class="slide" data-title="The algorithm">
+  <h2>Five lines, and every term has a meaning</h2>
+  <div class="cols c-algo">
+    <div class="algo">
+      <h3>Predict</h3>
+      <div class="ln"><div>\(\hat x^-_k = F\hat x_{k-1} + G\,u_{k-1}\)</div><span>push the estimate through the physics</span></div>
+      <div class="ln"><div>\(P^-_k = F P_{k-1} F^\top + Q\)</div><span>uncertainty grows and becomes correlated</span></div>
+      <h3 data-step="1">Update</h3>
+      <div class="ln" data-step="1"><div>\(K_k = P^-_k H^\top \big(H P^-_k H^\top + R\big)^{-1}\)</div><span>\(\Sigma_{xy}\Sigma_{yy}^{-1}\): how much each state learns from the surprise</span></div>
+      <div class="ln" data-step="2"><div>\(\hat x_k = \hat x^-_k + K_k\big(y_k - H\hat x^-_k\big)\)</div><span>correct by the innovation, the part of \(y_k\) the model did not expect</span></div>
+      <div class="ln" data-step="2"><div>\(P_k = (I - K_k H)\,P^-_k\)</div><span>the knowledge gained from this sample</span></div>
+    </div>
+    <svg class="loop" viewBox="0 0 480 540" role="img" aria-label="Predict and update in a loop: the sensor sample enters the update step">
+      <defs>
+        <marker id="lah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        <marker id="lahm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahead-m"/></marker>
+      </defs>
+      <path class="flow" d="M360,90 C452,90 452,380 366,380" marker-end="url(#lah)"/>
+      <path class="flow" d="M120,380 C28,380 28,90 114,90" marker-end="url(#lah)"/>
+      <circle class="pulse" r="9"><animateMotion dur="4s" repeatCount="indefinite" path="M360,90 C452,90 452,380 360,380 L120,380 C28,380 28,90 120,90 Z"/></circle>
+      <rect class="box" x="120" y="40" width="240" height="100" rx="16"/>
+      <text class="t" x="240" y="90">Predict</text><text class="s" x="240" y="122">model and Q</text>
+      <rect class="box" x="120" y="330" width="240" height="100" rx="16"/>
+      <text class="t" x="240" y="380">Update</text><text class="s" x="240" y="412">sensor and R</text>
+      <text class="s" x="412" y="246" style="text-anchor:end">prior</text>
+      <text class="s" x="70" y="246" style="text-anchor:start">estimate</text>
+      <path class="in" d="M240,520 V436" marker-end="url(#lahm)"/>
+      <text class="s" x="256" y="512" style="text-anchor:start">sample y</text>
+    </svg>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Map each line back to a picture: predict is the amber widening and the shear; K is Σxy/Σyy from the cloud; the last line is the narrowing.</li>
+      <li>Nothing here is specific to the RL circuit. Parts II and III change F, G and H only.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 15 -->
+<section class="slide" data-title="Tuning">
+  <h2>Tuning: measure R, and treat Q as a statement of humility</h2>
+  <div class="two">
+    <div>
+      <h3>R, the sensor</h3>
+      <ul>
+        <li>Hold the plant at one operating point, log the ADC, take the variance, as in the histogram slide.</li>
+        <li>Or build it from the datasheet noise plus quantisation, \(\Delta^2/12\).</li>
+      </ul>
+      <h3>Q, the model</h3>
+      <ul>
+        <li>Expected model error per sample: parameter tolerance times sensitivity.</li>
+        <li>For a random-walk state like \(e\): the square of its expected change per sample.</li>
+        <li>Large \(Q/R\): fast and noisy. Small \(Q/R\): smooth and late.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Check that the filter is honest</h3>
+      <ul>
+        <li>The innovation \(\nu_k = y_k - H\hat x^-_k\) should be white and zero-mean, with variance \(S_k = HP^-_kH^\top + R\).</li>
+        <li>A biased or coloured \(\nu\) means the model or \(Q\) is wrong, not the filter.</li>
+      </ul>
+      <h3>On a microcontroller</h3>
+      <ul>
+        <li>\(P\) and \(K\) do not depend on the data: for a time-invariant plant, precompute the steady-state \(K\).</li>
+        <li>If \(P\) runs online, the Joseph form \((I-KH)P^-(I-KH)^\top + KRK^\top\) keeps it symmetric and positive.</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>R is measured, Q is tuned. Only the ratio Q/R shapes the estimate once P has converged.</li>
+      <li>The innovation test is the practical way to know whether the tuning is honest.</li>
+      <li>Implementation hooks for later: steady-state gain, Joseph form, fixed-point.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ 16 -->
+<section class="slide" data-title="Next">
+  <h2>Next: the same five lines, with two new models</h2>
+  <div class="next-grid">
+    <p class="recap">Part I ended with a voltage \(e\) that nobody measured, recovered from the current alone, because the model correlates the two.</p>
+    <div>
+      <div class="branch"><span class="num">II</span><div><h3>Electrical drives</h3><p>In a PMSM the unknown voltage is the back-EMF, \(e = \omega\,\psi_m\). Estimate it and you have speed and rotor position without an encoder. The model turns nonlinear, which leads to the extended Kalman filter.</p></div></div>
+      <div class="branch"><span class="num">III</span><div><h3>Switched-mode power supplies</h3><p>In a buck converter the unknown is the load current. Estimate it for feed-forward, or to remove a current sensor.</p></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Bridge to Part II. Placeholder: replace once Parts II and III are written.</p>
+  </aside>
+</section>
+
+  <div class="hud">
+    <span class="hud-part"></span>
+    <span class="hud-right"><button class="nav" data-go="prev" aria-label="Previous">‹</button><span class="hud-num"></span><button class="nav" data-go="next" aria-label="Next">›</button></span>
+  </div>
+  <div class="progress"><i></i></div>
+  <div class="help" role="dialog" aria-label="Keyboard shortcuts">
+    <dl>
+      <dt>→ Space PgDn</dt><dd>next step</dd>
+      <dt>← PgUp</dt><dd>previous step</dd>
+      <dt>Shift + → / ←</dt><dd>next / previous slide</dd>
+      <dt>number, Enter</dt><dd>go to slide</dd>
+      <dt>S</dt><dd>speaker view with notes and timer</dd>
+      <dt>F</dt><dd>full screen</dd>
+      <dt>T</dt><dd>light / dark theme</dd>
+      <dt>R</dt><dd>replay this slide</dd>
+      <dt>B</dt><dd>black screen</dd>
+      <dt>H</dt><dd>this help</dd>
+    </dl>
+  </div>
+</main>
+<div class="blackout-layer"></div>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="assets/plot.js"></script>
+<script src="assets/deck.js"></script>
+<script src="assets/part1.js"></script>
+<script>Deck.start();</script>
+</body>
+</html>
