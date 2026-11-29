@@ -30,7 +30,7 @@
   <ol class="roadmap">
     <li class="now"><span class="num">I</span><div><h3>The idea, on an RL circuit</h3><p>Two imperfect sources of truth, combined by how much we trust each. Then: estimating a voltage that nobody measures.</p></div></li>
     <li class="later"><span class="num">II</span><div><h3>Electrical drives</h3><p>The unknown voltage becomes the back-EMF: speed and rotor position without an encoder.</p></div></li>
-    <li class="later"><span class="num">III</span><div><h3>Switched-mode power supplies</h3><p>Inductor current and load estimation in converters: fewer sensors, faster loops.</p></div></li>
+    <li class="later"><span class="num">III</span><div><h3>Power converters</h3><p>The unknown becomes the load current of a dual-active-bridge converter: estimated from the output voltage and fed forward.</p></div></li>
   </ol>
   <aside class="notes">
     <p>Part I builds the intuition on one circuit everybody knows. Parts II and III reuse the same five equations with new models.</p>
@@ -465,12 +465,452 @@
     <p class="recap">Part I ended with a voltage \(e\) that nobody measured, recovered from the current alone, because the model correlates the two.</p>
     <div>
       <div class="branch"><span class="num">II</span><div><h3>Electrical drives</h3><p>In a PMSM the unknown voltage is the back-EMF, \(e = \omega\,\psi_m\). Estimate it and you have speed and rotor position without an encoder. The model turns nonlinear, which leads to the extended Kalman filter.</p></div></div>
-      <div class="branch"><span class="num">III</span><div><h3>Switched-mode power supplies</h3><p>In a buck converter the unknown is the load current. Estimate it for feed-forward, or to remove a current sensor.</p></div></div>
+      <div class="branch"><span class="num">III</span><div><h3>Power converters</h3><p>In a dual-active-bridge converter the unknown is the load current. Estimated from the output voltage, it lets the voltage loop react before the voltage has moved.</p></div></div>
     </div>
   </div>
   <aside class="notes">
-    <p>Bridge to Part II. Placeholder: replace once Parts II and III are written.</p>
+    <p>Bridge to Part II. Part II changes the model; Part III also changes what the estimate is used for.</p>
   </aside>
+</section>
+
+
+<!-- ================================================================ II.1 -->
+<section class="slide" data-title="One equation, three plants" data-part="Part II: drives">
+  <h2>Both machines are the RL circuit with a different e</h2>
+  <div class="eq bigeq">\[ L_\text{eff}\,\frac{di}{dt} = u - r\,i - e \]</div>
+  <div class="plants">
+    <div class="plant">
+      <svg class="thumb" viewBox="0 0 260 170" aria-hidden="true">
+        <path class="w" d="M30,95 V30 H80 M130,30 H150 M210,30 H230 V60 M230,110 V140 H30 V125"/>
+        <path class="w" d="M80,30 l5,-9 l10,18 l10,-18 l10,18 l10,-18 l5,9"/>
+        <path class="w" d="M150,30 a10,10 0 0 1 20,0 a10,10 0 0 1 20,0 a10,10 0 0 1 20,0"/>
+        <circle class="c" cx="30" cy="110" r="15"/>
+        <circle class="c dashc" cx="230" cy="85" r="25"/><text class="q" x="230" y="94">?</text>
+      </svg>
+      <h3>RL circuit, Part I</h3>
+      <div class="pl">\(L_\text{eff} = L,\ \ r\)</div>
+      <div class="pl">\(e\): unknown, a random walk</div>
+      <div class="hid">hidden: \(e\)</div>
+    </div>
+    <div class="plant" data-step="1">
+      <svg class="thumb" viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="c" cx="100" cy="100" r="92"/><circle class="c" cx="100" cy="100" r="74"/>
+        <g class="spin"><circle class="c" cx="100" cy="100" r="58"/><path class="nfill" d="M100,100 L100,42 A58,58 0 0 1 100,158 Z"/>
+        <text class="nl" x="128" y="108">N</text><text class="sl" x="72" y="108">S</text></g>
+      </svg>
+      <h3>Permanent-magnet machine</h3>
+      <div class="pl">\(L_\text{eff} = L_s,\ \ r = r_s\)</div>
+      <div class="pl">\(e = \omega\,\psi_m\,[-\sin\theta,\ \cos\theta]^\top\)</div>
+      <div class="hid">hidden: rotor angle \(\theta\), speed \(\omega\)</div>
+    </div>
+    <div class="plant" data-step="2">
+      <svg class="thumb" viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="c" cx="100" cy="100" r="92"/><circle class="c" cx="100" cy="100" r="74"/>
+        <g class="spin slow"><circle class="c" cx="100" cy="100" r="58"/>
+          <circle class="bar" cx="100" cy="52" r="6"/><circle class="bar" cx="134" cy="66" r="6"/><circle class="bar" cx="148" cy="100" r="6"/><circle class="bar" cx="134" cy="134" r="6"/>
+          <circle class="bar" cx="100" cy="148" r="6"/><circle class="bar" cx="66" cy="134" r="6"/><circle class="bar" cx="52" cy="100" r="6"/><circle class="bar" cx="66" cy="66" r="6"/></g>
+      </svg>
+      <h3>Induction machine</h3>
+      <div class="pl">\(L_\text{eff} = \sigma L_s,\ \ r = r_s\)</div>
+      <div class="pl">\(e = \dfrac{L_m}{L_r}\,\dfrac{d\psi_r}{dt}\), and \(\psi_r\) has its own dynamics</div>
+      <div class="hid">hidden: rotor flux \(\psi_r\), speed \(\omega\)</div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Same structure as the RL circuit; only what hides inside e changes.</li>
+      <li>PMSM: e is the back-EMF of the magnet; its direction is the rotor angle.</li>
+      <li>IM: no magnet; e comes from the rotor flux, which is itself a state with dynamics and depends on speed.</li>
+      <li>Resistances are r_s, r_r (Krause style); capital R stays the sensor-noise variance.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.2 -->
+<section class="slide" data-anim="pmsmE" data-title="PMSM: position hidden in e">
+  <h2>In a PMSM, the rotor position is hidden in e</h2>
+  <div class="cols c-ell">
+    <canvas style="width:1120px;height:760px"></canvas>
+    <div class="side">
+      <div class="legend col">
+        <span><i class="key"></i>true rotor angle and back-EMF</span>
+        <span data-step="1"><i class="key est"></i>Part I's filter, \(e\) as a random walk on each axis</span>
+      </div>
+      <div class="eq">\[ e = \omega\,\psi_m \begin{bmatrix} -\sin\theta \\ \cos\theta \end{bmatrix} \]</div>
+      <div class="eq" data-step="1">\[ \hat\theta = \operatorname{atan2}\big(-\hat e_\alpha,\ \hat e_\beta\big) \]</div>
+      <div class="stack">
+        <p data-step="0" data-until="1">The back-EMF turns with the rotor. Its direction is the rotor angle; its length grows with speed.</p>
+        <p data-step="1" data-until="2">Estimate \(e_\alpha\) and \(e_\beta\) with the two-state filter from Part I, then take the angle.</p>
+        <p data-step="2">At higher speed the estimate falls behind: a random walk expects \(e\) to stand still, but it rotates.</p>
+      </div>
+      <div class="readout" data-step="1">Angle error: <b class="o-err"></b></div>
+      <div class="ctls"><div class="ctl" data-ctl="f" data-label="speed, electrical" data-min="0" data-max="50" data-value="10" data-unit="Hz" data-dec="1"></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Surface-magnet PMSM, αβ frame, drawn as a two-pole rotor (electrical angle).</li>
+      <li>Step 1: reuse the Part I estimator on each axis and read θ from atan2.</li>
+      <li>Step 2: speed ramps up; the lag grows roughly linearly with speed (about 0.9° per Hz here). Lesson: the model has to know that e rotates.</li>
+      <li>Interior magnets (Ld ≠ Lq) need the extended-EMF formulation; not covered.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.3 -->
+<section class="slide" data-anim="arc" data-title="EKF linearisation">
+  <h2>Put θ and ω in the state, and linearise around the estimate</h2>
+  <div class="cols c-ell">
+    <canvas style="width:1120px;height:760px"></canvas>
+    <div class="side">
+      <div class="eq">\[ x = [\,i_\alpha\ \ i_\beta\ \ \omega\ \ \theta\,]^\top,\quad y = [\,i_\alpha\ \ i_\beta\,]^\top \]</div>
+      <div class="eq">\[ i_{k+1} = i_k + \tfrac{T_s}{L_s}\big(u_k - r_s\,i_k - e(\omega_k, \theta_k)\big) \]</div>
+      <div class="eq">\[ \omega_{k+1} = \omega_k,\qquad \theta_{k+1} = \theta_k + T_s\,\omega_k \]</div>
+      <div class="eq" data-step="1">\[ F_k = \left.\frac{\partial f}{\partial x}\right|_{\hat x_k} \]</div>
+      <div class="stack">
+        <p data-step="0" data-until="1">Each dot is a possible rotor angle and speed. Through \(e(\omega, \theta)\) they land on an arc.</p>
+        <p data-step="1" data-until="2">The extended Kalman filter replaces the arc by its tangent at the current estimate: the Jacobian \(F_k\). With a small \(\sigma_\theta\), the ellipse covers the dots.</p>
+        <p data-step="2">Near \(\sigma_\theta = 90°\) the arc wraps around and the tangent no longer describes it. That is why start-up needs the initial rotor position.</p>
+      </div>
+      <div class="ctls"><div class="ctl" data-ctl="sth" data-label="angle uncertainty \(\sigma_\theta\)" data-min="2" data-max="120" data-value="10" data-unit="°" data-dec="0"></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Same "possible worlds" picture as Part I, now pushed through a nonlinear function.</li>
+      <li>Step 1: EKF = linearise f around x̂; the 2σ ellipse is J P Jᵀ. Fine while the cloud is small.</li>
+      <li>Step 2: σθ grows to 100°: the mean of the dots moves inside the circle, the EKF's mean stays on it. Initial position detection (or a known start) keeps the EKF in its comfort zone.</li>
+      <li>If asked: the unscented filter pushes a few sigma points through f instead of using the tangent.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.4 -->
+<section class="slide" id="s-jac" data-anim="jacob" data-title="Observability at standstill">
+  <h2>At standstill the currents say nothing about θ</h2>
+  <div class="cols c-jac">
+    <div>
+      <div class="eq jac">\[ F = \begin{bmatrix} 1 - k\,r_s & 0 & k\,\psi_m\sin\hat\theta & \htmlClass{wom}{k\,\hat\omega\,\psi_m\cos\hat\theta} \\ 0 & 1 - k\,r_s & -k\,\psi_m\cos\hat\theta & \htmlClass{wom}{k\,\hat\omega\,\psi_m\sin\hat\theta} \\ 0 & 0 & 1 & 0 \\ 0 & 0 & T_s & 1 \end{bmatrix},\qquad k = \frac{T_s}{L_s} \]</div>
+      <p class="cap">Rows and columns in the order \(i_\alpha,\ i_\beta,\ \omega,\ \theta\).</p>
+      <div class="stack jac-story">
+        <p data-step="0" data-until="1">The Jacobian of the PMSM model. Its last column says how the next current depends on the rotor angle.</p>
+        <p data-step="1" data-until="2">Both entries that link the current to \(\theta\) carry \(\hat\omega\): the angle reaches the current only through the back-EMF.</p>
+        <p data-step="2">At \(\omega = 0\) that column is zero. The currents carry no information about \(\theta\): it is unobservable, and the estimate can only drift.</p>
+      </div>
+    </div>
+    <div class="side">
+      <canvas style="width:520px;height:530px"></canvas>
+      <div class="readout">A 1° angle error changes the next current sample by <b class="o-col"></b></div>
+      <div class="ctls"><div class="ctl" data-ctl="f" data-label="speed, electrical" data-min="0" data-max="40" data-value="20" data-unit="Hz" data-dec="1"></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Linear observability test on the Jacobian: the θ-column of the current rows is proportional to ω̂.</li>
+      <li>Step 2: the speed slider runs to zero; the e vector shrinks to a point, and so does the information about θ.</li>
+      <li>Practical consequence: signal injection or a different sensor at and near standstill.</li>
+      <li>Compare the sensitivity with the sensor noise (50 mA here): at a few Hz one degree is buried in noise.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.5 -->
+<section class="slide" data-anim="pmsmLive" data-title="Live PMSM EKF">
+  <h2>Live: position-sensorless PMSM</h2>
+  <canvas style="width:1712px;height:640px"></canvas>
+  <div class="brow">
+    <div>
+      <div class="legend" style="margin:0 0 6px">
+        <span><i class="key dash"></i>true</span>
+        <span><i class="key est"></i>EKF estimate</span>
+        <span><i class="key band est"></i>±2σ</span>
+      </div>
+      <div class="stack">
+        <p class="cap" data-step="0" data-until="1">Start 90° off with the speed unknown: the filter locks on within a few electrical periods.</p>
+        <p class="cap" data-step="1" data-until="2">Speed steps and a load step: tracked, with a ±2σ band of about a degree.</p>
+        <p class="cap" data-step="2" data-until="3">Ramp to standstill under load: the wedge opens and the angle drifts.</p>
+        <p class="cap" data-step="3">With \(r_s\) 30 % off at 3 Hz, the resistive voltage error rivals the back-EMF: angle and speed are both wrong.</p>
+      </div>
+    </div>
+    <div class="ctls">
+      <div class="ctl" data-ctl="f" data-label="speed command" data-min="-5" data-max="25" data-value="10" data-unit="Hz" data-dec="1"></div>
+      <div class="ctl" data-ctl="qw" data-label="speed process noise \(Q_\omega\)" data-min="0.05" data-max="50" data-value="2" data-log data-dec="2"></div>
+      <div class="ctl" data-ctl="rse" data-label="\(r_s\) error in the model" data-min="-50" data-max="50" data-value="0" data-unit="%" data-dec="0"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Estimator-only test: an ideal current controller in the true frame drives the machine; the 4-state EKF runs on u and noisy i (σ = 50 mA), Ts = 100 µs. Typical 1 kW SPMSM: r_s 0.6 Ω, L_s 2.5 mH, ψ_m 0.08 Wb.</li>
+      <li>Step 0: θ̂ starts 90° off, ω̂ = 0: converges in about 50 ms (shown slowed down 25×).</li>
+      <li>Step 2: at standstill σθ grows and the estimate wanders: the observability result from the previous slide, live.</li>
+      <li>Step 3: r_s error at low speed: offset in angle and a large speed error. Grab the speed slider to show it fades with speed.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.6 -->
+<section class="slide" data-anim="imSlip" data-title="IM: speed = field speed - slip">
+  <h2>In an induction machine, rotor speed = field speed − slip</h2>
+  <div class="cols c-ell">
+    <canvas style="width:1120px;height:760px"></canvas>
+    <div class="side">
+      <p class="bigword" style="font-size:36px;margin:0">rotor speed = field speed − slip</p>
+      <div class="we we5">
+        <span class="we-l">rotor speed</span><span></span><span class="we-l">field speed</span><span></span><span class="we-l">slip</span>
+        <b class="o-fr"></b><span>=</span><span class="o-fe"></span><span>−</span><span class="o-fs"></span>
+      </div>
+      <p class="cap">There is no magnet: the stator currents make a turning field. The slip grows with the torque and with the rotor resistance \(r_r\).</p>
+      <div class="stack">
+        <p data-step="0" data-until="1">No load: the rotor turns with the field, and its bars carry no current.</p>
+        <p data-step="1" data-until="2">With load the rotor falls behind the field. That slip induces the bar currents that make the torque.</p>
+        <p data-step="2">The sensor sees the field: the currents turn at the field speed. The slip has to come from the model, and the model needs \(r_r\).</p>
+      </div>
+      <div class="ctls"><div class="ctl" data-ctl="load" data-label="load" data-min="0" data-max="100" data-value="0" data-unit="%" data-dec="0"></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>One sentence carries the whole induction-machine part: rotor speed = field speed − slip.</li>
+      <li>Step 1: load makes slip; slip makes the bar currents (dots and crosses) that give torque.</li>
+      <li>Step 2: the measured currents tell the filter the field speed. The slip comes from the model, so it is only as good as r_r. Next slide: what goes wrong when r_r is off, and when the field stops.</li>
+      <li>Your machine: r_s 2.3 Ω, r_r 3.1 Ω, L_m 98 mH, L_s 102 mH, L_r 100 mH, flux reference 0.3 Wb. Slip at i_q = 5 A ≈ 51 rad/s ≈ 8 Hz electrical, drawn to scale against a 40 Hz rotor.</li>
+      <li>The model equations are on the backup slides.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.7 -->
+<section class="slide" data-anim="imLive" data-title="Live IM EKF">
+  <h2>Live: speed-sensorless induction machine</h2>
+  <canvas style="width:1712px;height:640px"></canvas>
+  <div class="brow">
+    <div>
+      <div class="legend" style="margin:0 0 6px">
+        <span><i class="key dash"></i>true</span>
+        <span><i class="key est"></i>EKF estimate</span>
+        <span><i class="key band est"></i>±2σ</span>
+      </div>
+      <div class="stack">
+        <p class="cap" data-step="0" data-until="1">The filter reads the field speed from the currents and subtracts its own slip: the speed follows.</p>
+        <p class="cap" data-step="1" data-until="2">\(r_r\) 30 % off: the filter's slip is 30 % too big, so its speed is off by the difference. The field (blue arrow) is still right.</p>
+        <p class="cap" data-step="2">The load pushes the rotor backward until the field stands still. The currents become DC, so nothing shows how strong the field is: the filter trades a weaker field for a bigger slip, and its speed runs away.</p>
+      </div>
+    </div>
+    <div class="ctls">
+      <div class="ctl" data-ctl="rre" data-label="\(r_r\) error in the model" data-min="-50" data-max="50" data-value="0" data-unit="%" data-dec="0"></div>
+      <div class="ctl" data-ctl="qw" data-label="speed process noise \(Q_\omega\)" data-min="0.5" data-max="100" data-value="2" data-log data-dec="1"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Your machine's parameters, 5-state EKF, Ts = 100 µs, current noise σ = 32 mA (your r_i = 1e-3). Estimator-only test with ideal field-oriented current control.</li>
+      <li>Dial: rotor with its bars (dot and cross show the induced current), true rotor flux (dark arrow) and the EKF's flux (blue) with ±2σ angle wedge. The triangle is a mark on the rotor; the flux turns faster than it by the slip.</li>
+      <li>Demo speeds kept low (±60 rad/s electrical) so the arrows can be followed by eye.</li>
+      <li>Step 1: rotor-resistance error → wrong slip → speed error proportional to torque.</li>
+      <li>Step 2: braking at constant torque until ωe = 0 (rotor at −ω_sl ≈ −40 rad/s): the flux arrow stops turning, the blue arrow shrinks, ω̂ runs off. Press R to replay.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.8 -->
+<section class="slide" data-anim="bench" data-title="Bench data">
+  <h2>On the bench: the EKF's speed against the encoder</h2>
+  <div class="cols c-ell">
+    <canvas style="width:1120px;height:760px"></canvas>
+    <div class="side">
+      <div class="seg" role="group" aria-label="Test run"><button type="button" data-run="loaded" aria-pressed="true">Loaded</button><button type="button" data-run="noload" aria-pressed="false">No load</button></div>
+      <div class="legend col">
+        <span><i class="key dash"></i>encoder</span>
+        <span><i class="key est"></i>EKF, from the two phase currents</span>
+      </div>
+      <ul class="facts">
+        <li>Induction machine, \(r_s = 2.3\,\Omega\), \(r_r = 3.1\,\Omega\), \(L_m = 98\) mH, rotor flux reference 0.3 Wb</li>
+        <li>Five-state EKF in the \(\alpha\beta\) frame, speed as a random walk</li>
+        <li>Speed steps 0 → +1.5 → −1.5 → +1.0 → −1.0 → 0 pu, loaded and unloaded</li>
+      </ul>
+      <div class="readout" data-step="1">Steady-state error: <b class="o-rms"></b> rms</div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Scope captures (MSO44B): CH3 encoder speed, CH4 EKF speed, both as DAC outputs; 80 µs sampling, 20 s.</li>
+      <li>Step 1: steady-state difference about 0.01 pu rms, loaded and unloaded alike.</li>
+      <li>DAC mapping from the firmware: DACVALS = Speed·1250 + 2048, 12-bit, 3.0 V reference, so 1 pu = 0.916 V around 1.5 V. Set in BENCH_CFG (assets/part2.js).</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.9 -->
+<section class="slide" data-title="PMSM vs IM">
+  <h2>Same filter, different blind spot</h2>
+  <div class="xlate cmp">
+    <div class="xr xh"><div></div><div>PMSM, position-sensorless</div><div>Induction machine, speed-sensorless</div></div>
+    <div class="xr" data-step="1"><div>hidden</div><div>rotor angle \(\theta\), speed \(\omega\)</div><div>rotor flux \(\psi_r\), speed \(\omega\)</div></div>
+    <div class="xr" data-step="1"><div>state</div><div>\([\,i_\alpha\ i_\beta\ \omega\ \theta\,]\)</div><div>\([\,i_\alpha\ i_\beta\ \psi_{r\alpha}\ \psi_{r\beta}\ \omega\,]\)</div></div>
+    <div class="xr" data-step="1"><div>nonlinearity</div><div>\(\omega\sin\theta,\ \omega\cos\theta\)</div><div>\(\omega\,J\,\psi_r\), bilinear</div></div>
+    <div class="xr" data-step="2"><div>blind spot</div><div>standstill, \(\omega \approx 0\): no back-EMF</div><div>zero stator frequency, \(\omega_e \approx 0\): DC currents</div></div>
+    <div class="xr" data-step="2"><div>most sensitive to</div><div>\(r_s\) and \(\psi_m\), at low speed</div><div>\(r_r\) through the slip, \(r_s\), \(L_m\)</div></div>
+    <div class="xr" data-step="2"><div>usual remedy</div><div>signal injection near standstill, initial position detection</div><div>avoid sustained \(\omega_e \approx 0\), adapt \(r_r\) online</div></div>
+    <div class="xr" data-step="2"><div>work per step</div><div>4 states: \(FPF^\top\) about \(2\cdot 4^3\) multiply-adds</div><div>5 states: about \(2\cdot 5^3\), roughly twice the PMSM</div></div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Both filters are the same five lines from Part I; the model and the blind spot differ.</li>
+      <li>PMSM fails at standstill, the IM along the ωe = 0 line in the torque–speed plane.</li>
+    </ul>
+  </aside>
+</section>
+
+
+<!-- ================================================================ III.1 -->
+<section class="slide" data-anim="dabWave" data-title="DAB: phase shift sets the power" data-part="Part III: power converters">
+  <h2>In a dual active bridge, the phase shift sets the power</h2>
+  <div class="cols c-ell">
+    <canvas style="width:1120px;height:770px"></canvas>
+    <div class="side">
+      <p class="cap">Both bridges switch square waves. Bridge 2 switches a little later, by the phase shift \(\varphi\). While the two disagree, current builds up in \(L\) and power flows to the output.</p>
+      <div class="readout">Current into the output: <b class="o-ib"></b><br>Power to the load: <b class="o-p"></b></div>
+      <div class="ctls vertical">
+        <div class="ctl" data-ctl="phi" data-label="phase shift \(\varphi\)" data-min="0" data-max="90" data-value="20" data-unit="°" data-dec="0"></div>
+      </div>
+      <div data-step="1" class="avg">
+        <p class="cap" style="margin:6px 0 4px">What the controller sees, averaged over one switching period:</p>
+        <svg viewBox="0 0 520 178" width="520" height="178" aria-label="Averaged output side: a current set by the phase shift flows into the capacitor, the load takes an unmeasured current out">
+          <path d="M90 30 H430 M90 150 H430 M90 30 V56 M90 114 V150 M430 30 V56 M430 114 V150 M260 30 V80 M260 96 V150" fill="none" stroke="var(--ink)" stroke-width="3"/>
+          <path d="M236 80 H284 M236 96 H284" stroke="var(--ink)" stroke-width="4"/>
+          <circle cx="260" cy="30" r="6" fill="var(--ink)"/>
+          <circle cx="90" cy="85" r="29" fill="var(--plot)" stroke="var(--ink)" stroke-width="3"/>
+          <path d="M90 104 V68 M80 78 L90 66 L100 78" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="430" cy="85" r="29" fill="var(--plot)" stroke="var(--ink)" stroke-width="3" stroke-dasharray="7 5"/>
+          <path d="M430 66 V102 M420 92 L430 104 L440 92" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+          <text x="296" y="95" style="font: 26px var(--font-math, serif); font-style: italic; fill: var(--ink)">C</text>
+          <text x="274" y="18" style="font: italic 24px serif; fill: var(--ink)">v<tspan baseline-shift="sub" font-size="17">2</tspan></text>
+          <text x="40" y="92" text-anchor="end" style="text-anchor:end; font: italic 26px serif; fill: var(--ink)">i<tspan baseline-shift="sub" font-size="18">b</tspan></text>
+          <text x="90" y="174" style="text-anchor:middle; font-size: 21px; fill: var(--muted)">set by φ</text>
+          <text x="476" y="92" style="font: italic 26px serif; fill: var(--ink)">i<tspan baseline-shift="sub" font-size="18">o</tspan></text>
+          <text x="430" y="174" style="text-anchor:middle; font-size: 21px; fill: var(--muted)">load: not measured</text>
+        </svg>
+        <div class="eq" style="margin-top:4px">\[ C\,\frac{dv_2}{dt} = \bar i_b(\varphi) - i_o \]</div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>400 V to 200 V, transformer n = 2, L = 40 µH, f_s = 100 kHz, C = 200 µF. Single phase shift only.</li>
+      <li>Drag φ: the current ramps only while the two bridges disagree, so the delay sets the power. 12 A at 200 V is 2.4 kW, about φ = 25°.</li>
+      <li>If asked: ī_b = n V1 φ(π − |φ|) / (2π² f_s L). The controller inverts this to get φ from the current it wants.</li>
+      <li>Step 1: forget the switching. Over one period the converter is a current we set flowing into C, and a load current nobody measures flowing out. Everything after this uses only that picture.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ III.2 -->
+<section class="slide" data-title="DAB output side = Part I circuit">
+  <h2>The output capacitor is Part I's circuit again</h2>
+  <div class="xlate">
+    <div class="xr xh"><div></div><div>RL circuit, Part I</div><div>DAB, output side</div></div>
+    <div class="xr"><div>what we measure</div><div>current \(i\)</div><div>output voltage \(v_2\)</div></div>
+    <div class="xr"><div>what we set</div><div>voltage \(u\)</div><div>phase shift \(\varphi\)</div></div>
+    <div class="xr"><div>what nobody measures</div><div>voltage \(e\)</div><div>load current \(i_o\)</div></div>
+    <div class="xr"><div>model</div><div>\(L\,\dfrac{di}{dt} = u - r\,i - e\)</div><div>\(C\,\dfrac{dv_2}{dt} = \bar i_b(\varphi) - i_o\)</div></div>
+    <div class="xr" data-step="1"><div>what we do with the estimate</div><div>look at it</div><div>tell the voltage controller about the load before the voltage drops</div></div>
+  </div>
+  <p class="punch" data-step="1">Same two-state filter as in Part I. Only the letters change.</p>
+  <aside class="notes">
+    <ul>
+      <li>Filter state [v2, i_o], measurement v2, one sample per switching period. i_o is a random walk, exactly like e in Part I.</li>
+      <li>It stays a plain (linear) Kalman filter: ī_b(φ) is nonlinear in φ, but φ is known, so it enters as an input.</li>
+      <li>Step 1: the new part is what we do with the estimate. A PI only reacts after the voltage has moved; the estimate tells it what the load is drawing now. That is feed-forward.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ III.3 -->
+<section class="slide" data-anim="dabLive" data-title="Live DAB load steps">
+  <h2>Live: the load jumps, with and without the estimate</h2>
+  <canvas style="width:1712px;height:620px"></canvas>
+  <div class="brow">
+    <div>
+      <div class="legend" style="margin:0 0 6px">
+        <span><i class="key dash"></i>true load</span>
+        <span data-step="1"><i class="key est"></i>Kalman estimate of the load</span>
+        <span data-step="1"><i class="key band est"></i>±2σ</span>
+      </div>
+      <div class="stack">
+        <p class="cap" data-step="0" data-until="1">The load jumps from 4 A to 12 A. The controller only reacts once the voltage has already dropped.</p>
+        <p class="cap" data-step="1" data-until="2">The filter finds the load from the voltage alone. Handed to the controller, it makes the dip about four times smaller.</p>
+        <p class="cap" data-step="2">The input drops to 360 V and nobody tells the controller. The estimate now reads a bit high, because it also soaks up this model error. The voltage still holds.</p>
+      </div>
+    </div>
+    <div class="ctls">
+      <div class="ctl" data-ctl="v1" data-label="input voltage \(V_1\)" data-min="320" data-max="440" data-value="400" data-unit=" V" data-dec="0"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Averaged DAB model, 100 kHz, one sample per period, 0.3 V voltage noise. Both runs see the same load and the same PI (Kp = 0.3 A/V, Ki = 150 A/(V·s)); the lower one adds the estimate to the current it asks for.</li>
+      <li>Typical: about 19 V dip without the estimate, about 4 V with it.</li>
+      <li>Step 2: V1 glides to 360 V. The model's bridge current is now 10 % too big, so the filter reads the load about 10 % high. Not a failure: the feed-forward wants the current the model needs, which is what it gets. Don't use this estimate as a load meter without knowing V1.</li>
+      <li>On a microcontroller: P converges to a constant, so K is computed once offline (k1 = 0.22, k2 = −0.51 A/V); four multiply-adds per period. Sample v2 at the same point every period so the ripple stays out.</li>
+      <li>Press R to replay from the start.</li>
+    </ul>
+  </aside>
+</section>
+
+
+<!-- ================================================================ Backup 1 -->
+<section class="slide" data-title="Backup: IM model" data-part="Backup">
+  <h2>Backup: the induction-machine model in the filter</h2>
+  <div class="bk">
+    <div class="eq">\[ \sigma L_s\,\frac{di_s}{dt} = u_s - r_s\,i_s - \frac{L_m}{L_r}\,\frac{d\psi_r}{dt} \]</div>
+    <div class="eq">\[ \frac{d\psi_r}{dt} = \frac{L_m}{\tau_r}\,i_s - \frac{1}{\tau_r}\,\psi_r + \omega\,J\,\psi_r, \qquad J = \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix},\quad \tau_r = \frac{L_r}{r_r} \]</div>
+    <div class="eq">\[ x = [\,i_\alpha\ \ i_\beta\ \ \psi_{r\alpha}\ \ \psi_{r\beta}\ \ \omega\,]^\top, \qquad y = [\,i_\alpha\ \ i_\beta\,]^\top, \qquad \omega_{k+1} = \omega_k + w_{\omega,k} \]</div>
+    <p class="cap">Stationary frame, speed as a random walk. Speed enters only through \(\omega J \psi_r\), a product with an unmeasured state: the model is bilinear, so the filter is an EKF.</p>
+  </div>
+  <aside class="notes"><p>For questions. Same model as the live demo and the bench EKF.</p></aside>
+</section>
+
+<!-- ================================================================ Backup 2 -->
+<section class="slide" data-title="Backup: wrong r_r moves only the speed">
+  <h2>Backup: a wrong \(r_r\) moves only the speed</h2>
+  <div class="bk two">
+    <div>
+      <p class="cap">Steady state, everything turns at \(\omega_e\). The stator equation fixes the flux without \(r_r\) or \(\omega\):</p>
+      <div class="eq">\[ \Psi = \frac{L_r}{L_m}\cdot\frac{U - r_s I - j\,\omega_e\,\sigma L_s I}{j\,\omega_e} \]</div>
+      <p class="cap">In the rotor-flux frame, \(\psi_r = \psi_d\), \(i_s = i_d + j\,i_q\), the rotor equation gives</p>
+      <div class="eq">\[ \psi_d = L_m\, i_d, \qquad \omega_{sl} = \omega_e - \omega = \frac{r_r\, i_q}{L_r\, i_d} \]</div>
+    </div>
+    <div>
+      <p class="cap">A filter with \(\hat r_r\) finds the same \(\Psi\) and \(\omega_e\), but a different slip:</p>
+      <div class="eq">\[ \hat\omega - \omega = -\,\frac{\hat r_r - r_r}{r_r}\;\omega_{sl} \]</div>
+      <p class="cap">Speed and \(r_r\) only appear together, in \(\omega_e = \omega + r_r\, i_q/(L_r i_d)\): one equation, two unknowns.</p>
+      <p class="cap">Example, \(\hat r_r = 1.3\,r_r\): at \(i_q = 4\) A the slip is 40.5 rad/s, so the speed is off by −12 rad/s; at 1 A by −3 rad/s.</p>
+    </div>
+  </div>
+  <aside class="notes"><p>Flux errors from a wrong r_r appear only during flux transients, because dψ_d/dt = (L_m i_d − ψ_d)/τ_r contains τ_r.</p></aside>
+</section>
+
+<!-- ================================================================ Backup 3 -->
+<section class="slide" data-title="Backup: blind when the field stands still">
+  <h2>Backup: why the filter is blind when the field stands still</h2>
+  <div class="bk two">
+    <div>
+      <p class="cap">At \(\omega_e = 0\) everything is DC. The stator equation becomes a resistor and the flux drops out:</p>
+      <div class="eq">\[ U = r_s\, I \]</div>
+      <p class="cap">The rotor equation then allows a whole family of answers. Every speed has a flux that gives the same DC currents:</p>
+      <div class="eq">\[ \Psi(\omega) = \frac{L_m\, I}{1 - j\,\omega\,\tau_r}, \qquad |\Psi| = \frac{L_m\, |I|}{\sqrt{1 + \omega^2 \tau_r^2}} \]</div>
+    </div>
+    <div>
+      <p class="cap">A faster wrong speed means a weaker, more turned flux. The live demo, at its end:</p>
+      <div class="xlate cmp bkt">
+        <div class="xr xh"><div></div><div>\(\omega\) (rad/s)</div><div>\(|\Psi|\) (Wb)</div></div>
+        <div class="xr"><div>real</div><div>−41</div><div>0.30</div></div>
+        <div class="xr"><div>filter</div><div>−320</div><div>0.047</div></div>
+      </div>
+      <p class="cap">\(\omega_e = 0\) happens when a load drives the rotor backward at the slip speed, \(\omega = -\,r_r i_q/(L_r i_d)\): low-speed regeneration.</p>
+    </div>
+  </div>
+  <aside class="notes"><p>Fixes: avoid sustained operation there, inject a high-frequency signal, or add information such as a known load torque.</p></aside>
 </section>
 
   <div class="hud">
@@ -500,6 +940,10 @@
 <script src="assets/plot.js"></script>
 <script src="assets/deck.js"></script>
 <script src="assets/part1.js"></script>
+<script src="assets/drives.js"></script>
+<script src="assets/data/bench-data.js"></script>
+<script src="assets/part2.js"></script>
+<script src="assets/part3.js"></script>
 <script>Deck.start();</script>
 </body>
 </html>
