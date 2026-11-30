@@ -24,8 +24,63 @@
   </aside>
 </section>
 
+<!-- ================================================================ Further reading -->
+<section class="slide" data-title="Further reading" data-part="Reading list">
+  <h2>Further reading</h2>
+  <p class="cap lede">Not part of the talk: a list to come back to. Every title is a link, and the deck stays online.</p>
+  <div class="refs interactive">
+    <div>
+      <h3>Watch</h3>
+      <ul>
+        <li><a href="https://www.youtube.com/playlist?list=PLn8PRpmsu08pzi6EMiYnR-076Mh-q3tWr" target="_blank" rel="noopener">Understanding Kalman Filters</a><span>MathWorks Tech Talks, Melda Ulusoy, 2017. Seven short videos, from the idea to the EKF. <i class="free">free</i></span></li>
+        <li><a href="https://www.youtube.com/playlist?list=PLMrJAkhIeNNR20Mz-VpzgfQs5zrYi085m" target="_blank" rel="noopener">Control Bootcamp: The Kalman Filter</a><span>Steve Brunton, University of Washington. Watch "The Kalman Filter" and "Kalman Filter Example in Matlab". <i class="free">free</i></span></li>
+      </ul>
+      <h3>Read first</h3>
+      <ul>
+        <li><a href="https://www.bzarg.com/p/how-a-kalman-filter-works-in-pictures/" target="_blank" rel="noopener">How a Kalman filter works, in pictures</a><span>Tim Babb, bzarg.com, 2015. <i class="free">free</i></span></li>
+        <li><a href="https://doi.org/10.1109/MSP.2012.2203621" target="_blank" rel="noopener">Understanding the basis of the Kalman filter via a simple and intuitive derivation</a><span>R. Faragher, IEEE Signal Processing Magazine 29(5), 2012. The Gaussian-product view used in Part I.</span></li>
+        <li><a href="https://www.cs.unc.edu/~welch/kalman/kalmanIntro.html" target="_blank" rel="noopener">An introduction to the Kalman filter</a><span>G. Welch, G. Bishop, UNC Chapel Hill, TR 95-041. <i class="free">free</i></span></li>
+        <li><a href="https://github.com/rlabbe/Kalman-and-Bayesian-Filters-in-Python" target="_blank" rel="noopener">Kalman and Bayesian filters in Python</a><span>R. Labbe. An interactive book in Jupyter notebooks. <i class="free">free</i></span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Book</h3>
+      <ul>
+        <li><a href="https://users.aalto.fi/~ssarkka/pub/bfs_book_2023_online.pdf" target="_blank" rel="noopener">Bayesian filtering and smoothing</a><span>S. Särkkä, L. Svensson, 2nd ed., Cambridge University Press, 2023. <i class="free">free</i></span></li>
+      </ul>
+      <h3>The original and an overview</h3>
+      <ul>
+        <li><a href="https://doi.org/10.1115/1.3662552" target="_blank" rel="noopener">A new approach to linear filtering and prediction problems</a><span>R. E. Kalman, Trans. ASME, J. Basic Engineering 82(1), 1960.</span></li>
+        <li><a href="https://doi.org/10.1109/TIE.2012.2236994" target="_blank" rel="noopener">Industrial applications of the Kalman filter: a review</a><span>F. Auger et al., IEEE Trans. Ind. Electron. 60(12), 2013.</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Motor drives</h3>
+      <ul>
+        <li><a href="https://doi.org/10.1109/41.744410" target="_blank" rel="noopener">Sensorless full-digital PMSM drive with EKF estimation of speed and rotor position</a><span>S. Bolognani, R. Oboe, M. Zigliotto, IEEE Trans. Ind. Electron. 46(1), 1999.</span></li>
+        <li><b>Extended Kalman filter tuning in sensorless PMSM drives</b><span>S. Bolognani, L. Tubiana, M. Zigliotto, IEEE Trans. Ind. Appl. 39(6), 2003. How to choose Q and R.</span></li>
+        <li><a href="https://research.itu.edu.tr/en/publications/speed-sensorless-estimation-for-induction-motors-sing-extended-ka/" target="_blank" rel="noopener">Speed-sensorless estimation for induction motors using extended Kalman filters</a><span>M. Barut, S. Bogosyan, M. Gökaşan, IEEE Trans. Ind. Electron. 54(1), 2007.</span></li>
+        <li><a href="https://doi.org/10.1109/TIE.2005.862324" target="_blank" rel="noopener">Sensorless control of induction machines: with or without signal injection?</a><span>J. Holtz, IEEE Trans. Ind. Electron. 53(1), 2006. Why low speed is hard.</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Power electronics</h3>
+      <ul>
+        <li><a href="https://doi.org/10.23919/ICEMS60997.2024.10921078" target="_blank" rel="noopener">Enhanced model predictive controller utilizing Kalman filter for dual active bridge converter in more electric aircraft</a><span>H. Wu et al., ICEMS 2024. The paper on slide 30.</span></li>
+        <li><a href="https://doi.org/10.1109/TIE.2016.2551201" target="_blank" rel="noopener">A digital predictive current-mode controller for a single-phase high-frequency transformer-isolated dual-active bridge dc-to-dc converter</a><span>S. Dutta, S. Hazra, S. Bhattacharya, IEEE Trans. Ind. Electron. 63(9), 2016.</span></li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Skip in the talk. Say once: the reading list is slide 2 of the online deck.</li>
+      <li>"free" marks material that is free to read or watch. Faragher's article uses the same multiply-two-Gaussians view as slide 7.</li>
+    </ul>
+  </aside>
+</section>
+
 <!-- ================================================================ 2 -->
-<section class="slide" data-title="Roadmap">
+<section class="slide" data-title="Roadmap" data-part="Part I: the idea">
   <h2>One idea, three settings</h2>
   <ol class="roadmap">
     <li class="now"><span class="num">I</span><div><h3>The idea, on an RL circuit</h3><p>Two imperfect sources of truth, combined by how much we trust each. Then: estimating a voltage that nobody measures.</p></div></li>
@@ -853,6 +908,30 @@
       <li>Step 2: V1 glides to 360 V. The model's bridge current is now 10 % too big, so the filter reads the load about 10 % high. Not a failure: the feed-forward wants the current the model needs, which is what it gets. Don't use this estimate as a load meter without knowing V1.</li>
       <li>On a microcontroller: P converges to a constant, so K is computed once offline (k1 = 0.22, k2 = −0.51 A/V); four multiply-adds per period. Sample v2 at the same point every period so the ripple stays out.</li>
       <li>Press R to replay from the start.</li>
+    </ul>
+  </aside>
+</section>
+
+
+<!-- ================================================================ III.4 paper -->
+<section class="slide" data-title="Same idea in a 2024 paper">
+  <h2>The same idea in a 2024 conference paper</h2>
+  <div class="xlate cmp">
+    <div class="xr xh"><div></div><div>Wu et al., ICEMS 2024</div><div>This lecture</div></div>
+    <div class="xr"><div>converter</div><div>DAB, averaged model, 10 µs sampling</div><div>DAB, averaged model, 10 µs sampling</div></div>
+    <div class="xr"><div>measured</div><div>output voltage only</div><div>output voltage only</div></div>
+    <div class="xr"><div>unknown in the filter</div><div>one "lumped disturbance": load changes plus errors in \(L\) and \(C\)</div><div>the load current \(i_o\)</div></div>
+    <div class="xr"><div>controller</div><div>model predictive control</div><div>PI plus feed-forward of \(\hat i_o\)</div></div>
+    <div class="xr"><div>tested with</div><div>load step 200 → 700 W, \(L\) and \(C\) off by ±25 %, simulation</div><div>load steps 4 ↔ 12 A, \(V_1\) sag, simulation</div></div>
+  </div>
+  <p class="punch" data-step="1">Same recipe: let the filter find what the model gets wrong, from the voltage alone, and let the controller cancel it.</p>
+  <p class="refline">H. Wu, B. Li, D. Wang, S. Riaz, Y. Deng, <a href="https://doi.org/10.23919/ICEMS60997.2024.10921078" target="_blank" rel="noopener">Enhanced model predictive controller utilizing Kalman filter for dual active bridge converter in more electric aircraft</a>, ICEMS 2024, Fukuoka, pp. 2466–2470.</p>
+  <aside class="notes">
+    <ul>
+      <li>Their result: without the filter, the MPC's voltage response gets worse when C is smaller or L is larger than the model assumes. With the filter, ±25 % errors in L and C barely show.</li>
+      <li>That is the point of the V1 sag on the last slide: the estimate absorbs whatever the model gets wrong, and the controller uses exactly that.</li>
+      <li>Our version keeps the unknown physical (a current you can plot against the real load); theirs is an abstract correction term.</li>
+      <li>If asked: their filter has two disturbance states that enter the voltage equation the same way, so only their sum is observable. In effect it is one disturbance, like our i_o.</li>
     </ul>
   </aside>
 </section>

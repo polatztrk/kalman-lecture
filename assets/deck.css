@@ -329,3 +329,18 @@ body.blackout .blackout-layer { display: block; }
 .c-dab4 .algo h3 { margin-bottom: 22px; }
 .c-dab4 .algo .ln > span { font-size: 25px; }
 .avg svg { display: block; margin: 4px 0 0 8px; }
+
+/* Further reading */
+.lede { margin: -4px 0 22px; font-size: 24px; }
+.refs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; align-items: start; }
+.refs h3 { font-size: 22px; font-weight: 700; margin: 0 0 10px; color: var(--ink); }
+.refs ul + h3 { margin-top: 22px; }
+.refs ul { list-style: none; margin: 0; padding: 0; }
+.refs li { margin: 0 0 13px; line-height: 1.28; }
+.refs a, .refs li > b { display: block; font-size: 19px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.refs li > b { text-decoration: none; }
+.refs a:hover, .refs a:focus-visible { text-decoration-color: var(--est); color: var(--est); }
+.refs li span { display: block; font-size: 16px; color: var(--muted); margin-top: 2px; }
+.refs .free { font-style: normal; font-size: 13px; font-weight: 700; color: var(--est); border: 1.5px solid var(--est); border-radius: 5px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+.refline { margin-top: 56px; max-width: none; font-size: 20px; color: var(--muted); line-height: 1.4; border-top: 1px solid var(--faint); padding-top: 14px; }
+.refline a { color: var(--ink); text-underline-offset: 3px; }
