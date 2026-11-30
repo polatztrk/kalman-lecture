@@ -341,6 +341,6 @@ body.blackout .blackout-layer { display: block; }
 .refs li > b { text-decoration: none; }
 .refs a:hover, .refs a:focus-visible { text-decoration-color: var(--est); color: var(--est); }
 .refs li span { display: block; font-size: 16px; color: var(--muted); margin-top: 2px; }
-.refs .free { font-style: normal; font-size: 13px; font-weight: 700; color: var(--est); border: 1.5px solid var(--est); border-radius: 5px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
 .refline { margin-top: 56px; max-width: none; font-size: 20px; color: var(--muted); line-height: 1.4; border-top: 1px solid var(--faint); padding-top: 14px; }
 .refline a { color: var(--ink); text-underline-offset: 3px; }
+
