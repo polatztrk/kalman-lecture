@@ -399,9 +399,68 @@ window.BENCH_CFG = { ekf: 'ch4', enc: 'ch3', zeroV: 1.5, scale: 4096 / 3750, uni
 
   // ================================================================ II.7 live speed-sensorless IM (same layout as the PMSM demo)
   // Dial: rotor with bars, true rotor flux (ink) and the EKF's flux (blue) with a +/-2 sigma wedge.
+  // ================================================================ II.6b IM: the speed's trace carries the stator frequency
+  Deck.anim('imJac', (api) => {
+    const S = api.surface('canvas'), cf = api.ctl('fe');
+    const P = D.IM_P, tr = P.Lr / P.rr, kr = P.Lm / P.Lr, psi = P.psiRef;
+    let th = -0.2, st = 0, auto = false, autoAt = 0, fam = 0;
+    function draw() {
+      S.clear();
+      const g = S.g, fe = cf.value, we = TAU * fe, em = kr * we * psi;      // |e| in volts
+      const cx = S.w / 2, cy = 250, Rp = 210, sc = Rp / 20;                  // 20 V at the edge
+      const ax = new K.Axes(S, { x: cx - Rp, y: cy - Rp, w: 2 * Rp, h: 2 * Rp }, [-1, 1], [-1, 1]);
+      ax.bg();
+      g.save(); g.strokeStyle = C.faint; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(cx - Rp, cy); g.lineTo(cx + Rp, cy); g.moveTo(cx, cy - Rp); g.lineTo(cx, cy + Rp); g.stroke();
+      g.strokeStyle = K.rgba(C.ink, 0.45); g.setLineDash([6, 6]); g.lineWidth = 2;
+      g.beginPath(); g.arc(cx, cy, Math.max(0.5, em * sc), 0, TAU); g.stroke(); g.restore();
+      const tip = (r, a) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+      // other answers that fit the same DC currents (step 2)
+      if (fam > 0.01) {
+        g.save(); g.globalAlpha = fam;
+        for (const w of [30, 60, 100]) {
+          const m = 1 / Math.sqrt(1 + (w * tr) ** 2), a = th + Math.atan(w * tr), L = 190 * m;
+          const p = tip(L, a);
+          arrow(g, cx, cy, p[0], p[1], C.muted, 3, [7, 5]);
+          const q = tip(L + 10, a);
+          K.text(g, w + ' rad/s', q[0] - 10, q[1] + 4, { size: 20, color: C.muted, align: 'right', halo: true });
+        }
+        g.restore();
+      }
+      // rotor flux (grey) and e (ink, perpendicular to the flux)
+      const f = tip(190, th);
+      arrow(g, cx, cy, f[0], f[1], C.ink, 4);
+      const fl = tip(190, th - 0.16);
+      K.text(g, fam > 0.5 ? 'real: 0 rad/s' : 'ψr', fl[0] + 10, fl[1] + 26, { size: 21, align: 'left', halo: true });
+      if (em * sc > 6) {
+        const e = tip(em * sc, th + Math.PI / 2);
+        arrow(g, cx, cy, e[0], e[1], C.ink, 4.5);
+        const el = tip(em * sc + 22, th + Math.PI / 2);
+        K.text(g, 'e', el[0], el[1] + 8, { size: 26, weight: 700, align: 'center', halo: true });
+      } else { g.save(); g.fillStyle = C.ink; g.beginPath(); g.arc(cx, cy, 6, 0, TAU); g.fill(); g.restore(); }
+      K.text(g, 'field at ' + fmt(fe, 1) + ' Hz:  |e| = ' + fmt(em, 1) + ' V', cx, cy + Rp + 42, { size: 22, align: 'center' });
+      if (fam > 0.5) K.text(g, 'e = 0 for all of them: same DC currents', cx, cy + Rp + 74, { size: 21, align: 'center', color: C.muted });
+    }
+    return {
+      steps: 2,
+      step(n) {
+        st = n; autoAt = performance.now();
+        auto = n === 1;
+        if (n === 0 && !cf.touched) cf.set(5);
+        if (n === 2 && !(cf.touched > autoAt)) cf.set(0);
+      },
+      frame(dt) {
+        if (auto) { if (cf.touched > autoAt) auto = false; else if (performance.now() - autoAt > 1500) cf.set(Math.max(0, cf.value - dt * 1.4)); }
+        fam = K.approach(fam, st >= 2 && cf.value < 0.05 ? 1 : 0, 5, dt);
+        th += dt * TAU * cf.value * 0.06;
+        draw();
+      },
+    };
+  });
+
   Deck.anim('imLive', (api) => {
     const S = api.surface('canvas');
-    const crr = api.ctl('rre'), cq = api.ctl('qw');
+    const cw = api.ctl('w'), crr = api.ctl('rre'), cq = api.ctl('qw');
     const sim = new D.ImSim(11), acc = { v: 0 }, P = D.IM_P, tr = P.Lr / P.rr, ksl = P.Lm / (tr * P.psiRef);
     const N = 1500;
     const R = { w: new K.Ring(N), wh: new K.Ring(N), sw: new K.Ring(N), e: new K.Ring(N) };
@@ -415,21 +474,30 @@ window.BENCH_CFG = { ekf: 'ch4', enc: 'ch3', zeroV: 1.5, scale: 4096 / 3750, uni
     }
     function scenario() {
       if (st <= 1) return rev(ts);
-      return { w: Math.max(-ksl * 4, -80 * ts), iq: 4 };
+      return { w: 0, iq: 0 };                       // standstill, no load: zero stator frequency
     }
     function start(n, seq) {
       ts = 0; stepAt = performance.now();
       rrTarget = n === 1 ? 30 : 0;
       if (!seq || n === 2) {
         Object.values(R).forEach((r) => r.clear());
-        if (n === 2) { sim.reset(11, { w0: 0, iq0: 4, pw0: 1 }); crr.set(0); }
+        if (n === 2) { sim.reset(11, { w0: 0, iq0: 0, wHat0: 40, pw0: 100 }); crr.set(0); }
         else sim.reset(11, { w0: 60, iq0: 1, pw0: 1 });
         errS = 0; sigS = sim.sigW; weS = sim.we; wS = sim.w; whS = sim.x[4]; weHS = sim.we;
       }
     }
+    // Step 2 is forward-only: after the standstill runaway (estimate far above the truth),
+    // a backward command makes this EKF lock the wrong way and diverge. Forward recovers in ~0.1 s.
+    cw.on((v, u) => { if (u && st === 2 && v < 0) cw.set(0); });
     function tick() {
       const c = scenario();
-      sim.step({ w: c.w, iq: c.iq, rrErr: crr.value / 100, qw: cq.value });
+      let w = c.w, iq = c.iq;
+      if (cw.touched > stepAt) {
+        // presenter has the speed: keep the step's load pattern, acting against the direction of turning
+        w = st === 2 ? Math.max(0, cw.value) : cw.value;
+        iq = (w >= 0 ? 1 : -1) * Math.abs(c.iq);
+      }
+      sim.step({ w, iq, rrErr: crr.value / 100, qw: cq.value });
       ts += P.Ts;
     }
     function fluxSigma() {
@@ -488,10 +556,11 @@ window.BENCH_CFG = { ekf: 'ch4', enc: 'ch3', zeroV: 1.5, scale: 4096 / 3750, uni
       row(y0 + 66, 'filter', whS, weHS, weHS - whS, { weight: lost ? 700 : 400 });
       // scopes
       const x0 = 680, W = S.w - x0 - 14;
-      const A1 = new K.Axes(S, { x: x0, y: 40, w: W, h: 230 }, [0, N - 1], [-100, 100]);
-      const A2 = new K.Axes(S, { x: x0, y: 350, w: W, h: 230 }, [0, N - 1], [-25, 25]);
-      A1.bg(); A1.grid({ yt: [-100, -50, 0, 50, 100], noX: true, ylabel: 'rotor speed ω (electrical rad/s)' });
-      A2.bg(); A2.grid({ yt: [-20, 0, 20], noX: true, ylabel: 'speed error ω̂ − ω (rad/s)', xlabel: 'time, slowed down' });
+      const z = st === 2;
+      const A1 = new K.Axes(S, { x: x0, y: 40, w: W, h: 230 }, [0, N - 1], z ? [-40, 260] : [-100, 100]);
+      const A2 = new K.Axes(S, { x: x0, y: 350, w: W, h: 230 }, [0, N - 1], z ? [-40, 260] : [-25, 25]);
+      A1.bg(); A1.grid({ yt: z ? [0, 100, 200] : [-100, -50, 0, 50, 100], noX: true, ylabel: 'rotor speed ω (electrical rad/s)' });
+      A2.bg(); A2.grid({ yt: z ? [0, 100, 200] : [-20, 0, 20], noX: true, ylabel: 'speed error ω̂ − ω (rad/s)', xlabel: 'time, slowed down' });
       A1.clip(() => {
         K.scopeBand(A1, R.wh, R.sw, 2, { color: C.est, alpha: 0.2 });
         K.scopeLine(A1, R.wh, { color: C.est, width: 3 });
@@ -501,17 +570,21 @@ window.BENCH_CFG = { ekf: 'ch4', enc: 'ch3', zeroV: 1.5, scale: 4096 / 3750, uni
         K.scopeBand(A2, R.e, R.sw, 2, { color: C.est, alpha: 0.2 });
         K.scopeLine(A2, R.e, { color: C.est, width: 3 });
       });
-      if (Math.abs(sim.x[4]) > 105) K.text(g, 'estimate off the scale: ' + fmt(sim.x[4], 0) + ' rad/s', A1.box.x + A1.box.w - 12, sim.x[4] < 0 ? A1.box.y + A1.box.h - 18 : A1.box.y + 30, { size: 22, weight: 700, align: 'right', halo: true });
+      if (!z && Math.abs(sim.x[4]) > 105) K.text(g, 'estimate off the scale: ' + fmt(sim.x[4], 0) + ' rad/s', A1.box.x + A1.box.w - 12, sim.x[4] < 0 ? A1.box.y + A1.box.h - 18 : A1.box.y + 30, { size: 22, weight: 700, align: 'right', halo: true });
     }
     start(0, false);
     return {
       steps: 2,
-      step(n, o) { st = n; start(n, o.seq); },
+      step(n, o) { st = n; start(n, o.seq); cw.set(sim.w); },
+      reset() { cw.touched = 0; crr.touched = 0; },
       frame(dt) {
         if (!(crr.touched > stepAt) && Math.abs(crr.value - rrTarget) > 0.05) crr.set(K.approach(crr.value, rrTarget, 4, dt));
         advance(acc, dt, SLOW[st], P.Ts, tick);
+        // the slider shows the real speed until the presenter takes it
+        if (!(cw.touched > stepAt)) cw.set(sim.w);
         const e = sim.x[4] - sim.w;
-        R.w.push(sim.w); R.wh.push(K.clamp(sim.x[4], -106, 106)); R.sw.push(Math.min(60, sim.sigW)); R.e.push(K.clamp(e, -27, 27));
+        const z = st === 2;
+        R.w.push(sim.w); R.wh.push(K.clamp(sim.x[4], z ? -45 : -106, z ? 265 : 106)); R.sw.push(Math.min(60, sim.sigW)); R.e.push(K.clamp(e, z ? -45 : -27, z ? 265 : 27));
         // smoothing for the printed numbers only
         errS = K.approach(errS, e, 4, dt); sigS = K.approach(sigS, sim.sigW, 4, dt);
         weS = K.approach(weS, sim.we, 8, dt); wS = K.approach(wS, sim.w, 8, dt);

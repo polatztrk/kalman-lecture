@@ -344,3 +344,10 @@ body.blackout .blackout-layer { display: block; }
 .refline { margin-top: 56px; max-width: none; font-size: 20px; color: var(--muted); line-height: 1.4; border-top: 1px solid var(--faint); padding-top: 14px; }
 .refline a { color: var(--ink); text-underline-offset: 3px; }
 
+#s-imjac .enclosing { border-radius: 6px; transition: background-color 0.3s ease, box-shadow 0.3s ease; }
+#s-imjac[data-s='1'] .wom, #s-imjac[data-s='2'] .wom { background: var(--hl); box-shadow: 0 0 0 6px var(--hl); }
+#s-imjac .jac { margin: 22px 0 6px; }
+.pair { display: grid; gap: 0; margin-top: 26px; max-width: 1040px; }
+.pair .pr { display: grid; grid-template-columns: 230px 1fr 220px; gap: 20px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--faint); font-size: 26px; }
+.pair .pr > div:first-child { color: var(--muted); }
+.pair .ph { font-size: 20px; color: var(--muted); font-weight: 700; padding-top: 0; border-bottom: 1.5px solid var(--ink); }

@@ -16,7 +16,7 @@
   <canvas class="bg-trace" style="width:1920px;height:400px" aria-hidden="true"></canvas>
   <h1>Kalman filtering</h1>
   <p class="subtitle">How an imperfect model and an imperfect sensor agree on what is really happening, and why that lets drives and converters run on fewer sensors.</p>
-  <p class="byline">Polat<br>Middle East Technical University, Electrical and Electronics Engineering</p>
+  <p class="byline">Polat Öztürk<br>Middle East Technical University, Electrical and Electronics Engineering</p>
   <div class="trace-key"><span><i class="key dot meas"></i>noisy samples</span><span><i class="key est"></i>Kalman estimate</span></div>
   <aside class="notes">
     <p>Open with the question the whole lecture answers: you have a model and a sensor, both wrong. How much should you believe each one, at every sample?</p>
@@ -66,7 +66,7 @@
     <div>
       <h3>Power electronics</h3>
       <ul>
-        <li><a href="https://doi.org/10.23919/ICEMS60997.2024.10921078" target="_blank" rel="noopener">Enhanced model predictive controller utilizing Kalman filter for dual active bridge converter in more electric aircraft</a><span>H. Wu et al., ICEMS 2024. The paper on slide 30.</span></li>
+        <li><a href="https://doi.org/10.23919/ICEMS60997.2024.10921078" target="_blank" rel="noopener">Enhanced model predictive controller utilizing Kalman filter for dual active bridge converter in more electric aircraft</a><span>H. Wu et al., ICEMS 2024. The paper on slide 31.</span></li>
         <li><a href="https://doi.org/10.1109/TIE.2016.2551201" target="_blank" rel="noopener">A digital predictive current-mode controller for a single-phase high-frequency transformer-isolated dual-active bridge dc-to-dc converter</a><span>S. Dutta, S. Hazra, S. Bhattacharya, IEEE Trans. Ind. Electron. 63(9), 2016.</span></li>
       </ul>
     </div>
@@ -727,9 +727,42 @@
     <ul>
       <li>One sentence carries the whole induction-machine part: rotor speed = field speed − slip.</li>
       <li>Step 1: load makes slip; slip makes the bar currents (dots and crosses) that give torque.</li>
-      <li>Step 2: the measured currents tell the filter the field speed. The slip comes from the model, so it is only as good as r_r. Next slide: what goes wrong when r_r is off, and when the field stops.</li>
+      <li>Step 2: the measured currents tell the filter the field speed. The slip comes from the model, so it is only as good as r_r. Next: why the filter goes blind when the field stops, then the live demo.</li>
       <li>Your machine: r_s 2.3 Ω, r_r 3.1 Ω, L_m 98 mH, L_s 102 mH, L_r 100 mH, flux reference 0.3 Wb. Slip at i_q = 5 A ≈ 51 rad/s ≈ 8 Hz electrical, drawn to scale against a 40 Hz rotor.</li>
       <li>The model equations are on the backup slides.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ================================================================ II.6b IM observability -->
+<section class="slide" id="s-imjac" data-anim="imJac" data-title="IM observability at zero frequency">
+  <h2>When the field stands still, the currents say nothing about ω</h2>
+  <div class="cols c-jac">
+    <div>
+      <div class="eq jac">\[ e = \frac{L_m}{L_r}\,\frac{d\psi_r}{dt} \]</div>
+      <div class="eq jac" data-step="1">\[ \frac{d\psi_r}{dt} = \omega_e\,J\,\psi_r \quad\Rightarrow\quad e = \frac{L_m}{L_r}\,\htmlClass{wom}{\omega_e}\,J\,\psi_r \]</div>
+      <div class="stack jac-story">
+        <p data-step="0" data-until="1">As in the PMSM, the currents see the rotor only through \(e\). In an induction machine \(e\) comes from the rotor flux changing: the same \(e\) as on slide 18.</p>
+        <p data-step="1" data-until="2">In steady state the flux simply turns at the stator frequency \(\omega_e\). So \(e\) carries \(\omega_e\): when the field stands still, the flux stops changing and \(e = 0\).</p>
+        <p data-step="2">With \(e = 0\) the currents carry no trace of the rotor. Any speed fits, each with its own flux, and the filter cannot pick one.</p>
+      </div>
+      <div class="pair" data-step="2">
+        <div class="pr ph"><div></div><div>what the currents see</div><div>zero when</div></div>
+        <div class="pr"><div>PMSM</div><div>\(e = \omega\,\psi_m\,[-\sin\theta,\ \cos\theta]^\top\)</div><div>the rotor stops</div></div>
+        <div class="pr"><div>induction machine</div><div>\(e = \frac{L_m}{L_r}\,\omega_e\,J\,\psi_r\)</div><div>the field stops</div></div>
+      </div>
+    </div>
+    <div class="side">
+      <canvas style="width:520px;height:560px"></canvas>
+      <div class="ctls"><div class="ctl" data-ctl="fe" data-label="stator frequency" data-min="0" data-max="10" data-value="5" data-unit="Hz" data-dec="1"></div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <ul>
+      <li>Same story as slide 21, one level up. PMSM: e is the magnet's back-EMF, proportional to the rotor speed ω. Induction machine: e = (Lm/Lr) dψr/dt, and in steady state the flux turns at the stator frequency, so e is proportional to ωe.</li>
+      <li>Step 1 runs the stator frequency to zero: the flux arrow stops, the e circle shrinks to a point. Touch the slider to take over.</li>
+      <li>Step 2: at ωe = 0 the stator equation is just U = r_s I. The grey arrows are other answers that fit the same DC currents: a faster rotor needs a weaker, more turned flux (30, 60, 100 rad/s). Numbers and equations: backup slide 34.</li>
+      <li>Without load, zero stator frequency is standstill (Canudas de Wit et al., CDC 2000).</li>
     </ul>
   </aside>
 </section>
@@ -748,10 +781,11 @@
       <div class="stack">
         <p class="cap" data-step="0" data-until="1">The filter reads the field speed from the currents and subtracts its own slip: the speed follows.</p>
         <p class="cap" data-step="1" data-until="2">\(r_r\) 30 % off: the filter's slip is 30 % too big, so its speed is off by the difference. The field (blue arrow) is still right.</p>
-        <p class="cap" data-step="2">The load pushes the rotor backward until the field stands still. The currents become DC, so nothing shows how strong the field is: the filter trades a weaker field for a bigger slip, and its speed runs away.</p>
+        <p class="cap" data-step="2">Standstill with no load: the field stops too, and every current is DC. Start the filter with a wrong speed and it never comes back: a fast rotor with a weak field fits the same DC currents just as well.</p>
       </div>
     </div>
     <div class="ctls">
+      <div class="ctl" data-ctl="w" data-label="speed command" data-min="-90" data-max="90" data-value="60" data-unit="rad/s" data-dec="0"></div>
       <div class="ctl" data-ctl="rre" data-label="\(r_r\) error in the model" data-min="-50" data-max="50" data-value="0" data-unit="%" data-dec="0"></div>
       <div class="ctl" data-ctl="qw" data-label="speed process noise \(Q_\omega\)" data-min="0.5" data-max="100" data-value="2" data-log data-dec="1"></div>
     </div>
@@ -760,9 +794,12 @@
     <ul>
       <li>Your machine's parameters, 5-state EKF, Ts = 100 µs, current noise σ = 32 mA (your r_i = 1e-3). Estimator-only test with ideal field-oriented current control.</li>
       <li>Dial: rotor with its bars (dot and cross show the induced current), true rotor flux (dark arrow) and the EKF's flux (blue) with ±2σ angle wedge. The triangle is a mark on the rotor; the flux turns faster than it by the slip.</li>
-      <li>Demo speeds kept low (±60 rad/s electrical) so the arrows can be followed by eye.</li>
+      <li>Demo speeds kept low (±60 rad/s electrical) so the arrows can be followed by eye. The speed command slider follows the real speed until you grab it; then the motor goes where you put it, and the load steps keep coming (they push against the direction of turning). Each new step hands the speed back to the scenario.</li>
       <li>Step 1: rotor-resistance error → wrong slip → speed error proportional to torque.</li>
-      <li>Step 2: braking at constant torque until ωe = 0 (rotor at −ω_sl ≈ −40 rad/s): the flux arrow stops turning, the blue arrow shrinks, ω̂ runs off. Press R to replay.</li>
+      <li>Step 2: motor at standstill, no load, flux on. Zero stator frequency: every current and voltage is DC. The filter starts at ω̂ = 40 rad/s (think of a restart). While the motor turns, an error like that is gone in about 0.1 s; here the filter slides off to about 240 rad/s with a flux of only 0.04 Wb, and the DC currents still match perfectly. Press R to replay.</li>
+      <li>Step 2, live: drag the speed command up from 0. The field starts turning and the filter is back on the true speed in about 0.1 s (under a second on screen). Here the slider only goes forward: after the runaway the estimate sits far above the truth, and a backward command makes this EKF lock the wrong way and diverge.</li>
+      <li>Note the band: the filter stays confident while it runs away. Every speed fits the DC currents, so the measurements never contradict it.</li>
+      <li>The point (Canudas de Wit et al., CDC 2000): the trouble is zero stator frequency, not low speed. Without load the two are the same thing. Backup slide 34 has the equations.</li>
     </ul>
   </aside>
 </section>
@@ -811,7 +848,7 @@
   <aside class="notes">
     <ul>
       <li>Both filters are the same five lines from Part I; the model and the blind spot differ.</li>
-      <li>PMSM fails at standstill, the IM along the ωe = 0 line in the torque–speed plane.</li>
+      <li>PMSM: blind at zero speed, because there is no back-EMF. IM: blind at zero stator frequency, when every current is DC; without load that is also standstill.</li>
     </ul>
   </aside>
 </section>
@@ -970,26 +1007,35 @@
 </section>
 
 <!-- ================================================================ Backup 3 -->
-<section class="slide" data-title="Backup: blind when the field stands still">
-  <h2>Backup: why the filter is blind when the field stands still</h2>
+<section class="slide" data-title="Backup: blind at zero stator frequency">
+  <h2>Backup: why the filter is blind at zero stator frequency</h2>
   <div class="bk two">
     <div>
-      <p class="cap">At \(\omega_e = 0\) everything is DC. The stator equation becomes a resistor and the flux drops out:</p>
+      <p class="cap">At zero stator frequency and constant speed, every stator quantity is constant. The stator equation becomes a resistor and the flux drops out:</p>
       <div class="eq">\[ U = r_s\, I \]</div>
-      <p class="cap">The rotor equation then allows a whole family of answers. Every speed has a flux that gives the same DC currents:</p>
+      <p class="cap">Voltage and current carry no speed. The rotor equation then allows a whole family of answers: every speed has a flux that gives the same DC currents.</p>
       <div class="eq">\[ \Psi(\omega) = \frac{L_m\, I}{1 - j\,\omega\,\tau_r}, \qquad |\Psi| = \frac{L_m\, |I|}{\sqrt{1 + \omega^2 \tau_r^2}} \]</div>
     </div>
     <div>
-      <p class="cap">A faster wrong speed means a weaker, more turned flux. The live demo, at its end:</p>
+      <p class="cap">A faster speed needs a weaker, more turned field. Your machine at standstill, \(L_m |I| = 0.3\) Wb:</p>
       <div class="xlate cmp bkt">
-        <div class="xr xh"><div></div><div>\(\omega\) (rad/s)</div><div>\(|\Psi|\) (Wb)</div></div>
-        <div class="xr"><div>real</div><div>−41</div><div>0.30</div></div>
-        <div class="xr"><div>filter</div><div>−320</div><div>0.047</div></div>
+        <div class="xr xh"><div>\(\omega\) (rad/s)</div><div>\(|\Psi|\) (Wb)</div><div></div></div>
+        <div class="xr"><div>0</div><div>0.30</div><div>the real machine</div></div>
+        <div class="xr"><div>50</div><div>0.16</div><div></div></div>
+        <div class="xr"><div>100</div><div>0.09</div><div></div></div>
+        <div class="xr"><div>240</div><div>0.04</div><div>where the live demo ends</div></div>
       </div>
-      <p class="cap">\(\omega_e = 0\) happens when a load drives the rotor backward at the slip speed, \(\omega = -\,r_r i_q/(L_r i_d)\): low-speed regeneration.</p>
+      <p class="cap">It is a frequency problem, not a speed problem. Without load, zero stator frequency is simply standstill.</p>
     </div>
   </div>
-  <aside class="notes"><p>Fixes: avoid sustained operation there, inject a high-frequency signal, or add information such as a known load torque.</p></aside>
+  <p class="refline">C. Canudas de Wit, A. Youssef, J.-P. Barbot, Ph. Martin, F. Malrait, “Observability conditions of induction motors at low frequencies”, Proc. 39th IEEE Conference on Decision and Control, Sydney, 2000, pp. 2044–2049.</p>
+  <aside class="notes">
+    <ul>
+      <li>The paper shows the machine is unobservable when the stator frequency is zero and the speed is constant: all stator vectors are then constant, and speed cannot be found from voltage and current alone.</li>
+      <li>Fixes: avoid staying at zero stator frequency, inject a high-frequency signal, or add information such as a known load torque.</li>
+      <li>If asked: with a load, zero stator frequency happens at a nonzero speed; the paper draws it as a line in the torque–speed plane.</li>
+    </ul>
+  </aside>
 </section>
 
   <div class="hud">
